@@ -104,7 +104,7 @@ let pf;
 function build(){
   const s=fit();
   pf=new St.PageFlip(book,{width:s.w,height:s.h,size:'fixed',showCover:true,usePortrait:true,
-    maxShadowOpacity:.45,drawShadow:true,flippingTime:650,mobileScrollSupport:false,swipeDistance:20,showPageCorners:false,disableFlipByClick:true});
+    maxShadowOpacity:.45,drawShadow:true,flippingTime:650,mobileScrollSupport:false,swipeDistance:20,showPageCorners:false});
   pf.loadFromHTML(book.querySelectorAll('.page'));
   const upd=()=>{const i=pf.getCurrentPageIndex();num.textContent=(i+1)+' / '+N;prev.disabled=i===0;next.disabled=i>=N-1;
     book.querySelectorAll('img').forEach((im,k)=>{if(k<=i+4)im.loading='eager'});};
@@ -152,12 +152,20 @@ function back(){if(!pf||backBusy)return;const i=pf.getCurrentPageIndex();if(i<=0
   const under=mk(imgs[i].currentSrc||imgs[i].src,'');const sw=mk(imgs[i-1].currentSrc||imgs[i-1].src,'sw');
   pf.turnToPage(i-1);num.textContent=i+' / '+N;prev.disabled=i-1===0;next.disabled=false;
   setTimeout(()=>{under.remove();sw.remove();backBusy=false;},720);}
-// swipe right = go back (handled here so the animation is visible)
+// swipe right / tap left half = go back with our visible swing; tap right half = forward
 {let sx=0,sy=0,act=false,rt=false;
+ const cancelLib=(e)=>{try{const t=new Touch({identifier:99,target:e.target,clientX:sx,clientY:sy});const ev=new TouchEvent('touchend',{touches:[],changedTouches:[t],bubbles:true,cancelable:true});ev.__cbbs=1;e.target.dispatchEvent(ev);}catch(_){}};
  stage.addEventListener('touchstart',e=>{if(e.touches.length!==1){act=false;return;}sx=e.touches[0].clientX;sy=e.touches[0].clientY;act=true;rt=false;},{capture:true,passive:true});
  stage.addEventListener('touchmove',e=>{if(!act||e.touches.length!==1)return;const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
-   if(!rt&&dx>14&&Math.abs(dx)>Math.abs(dy)&&pf&&pf.getOrientation()==='portrait'){rt=true;try{const t=new Touch({identifier:e.touches[0].identifier,target:e.target,clientX:sx,clientY:sy});const ev=new TouchEvent('touchend',{touches:[],changedTouches:[t],bubbles:true,cancelable:true});ev.__cbbs=1;e.target.dispatchEvent(ev);}catch(_){}}if(rt){e.stopPropagation();}},{capture:true,passive:true});
- stage.addEventListener('touchend',e=>{if(e.__cbbs||!act)return;act=false;if(rt){e.stopPropagation();const dx=e.changedTouches[0].clientX-sx;if(dx>40)back();rt=false;}},{capture:true});
+   if(!rt&&dx>14&&Math.abs(dx)>Math.abs(dy)&&pf&&pf.getOrientation()==='portrait'){rt=true;cancelLib(e);}if(rt)e.stopPropagation();},{capture:true,passive:true});
+ stage.addEventListener('touchend',e=>{if(e.__cbbs||!act)return;act=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+   if(rt){e.stopPropagation();rt=false;if(dx>40)back();return;}
+   if(Math.hypot(dx,dy)<10&&pf&&pf.getOrientation()==='portrait'){e.stopPropagation();cancelLib(e);const r=book.getBoundingClientRect();(t.clientX<r.left+r.width/2)?back():pf.flipNext();}
+ },{capture:true});
+ // mouse: clicks on the left half go back with the swing too
+ let mx=0,my=0;stage.addEventListener('mousedown',e=>{mx=e.clientX;my=e.clientY;},true);
+ addEventListener('mouseup',e=>{if(!pf||pf.getOrientation()!=='portrait'||Math.hypot(e.clientX-mx,e.clientY-my)>8)return;const r=book.getBoundingClientRect();
+   if(e.clientX>=r.left&&e.clientX<r.left+r.width/2&&e.clientY>r.top&&e.clientY<r.bottom){e.stopPropagation();back();}},true);
 }
 // zoom: pinch with two fingers right on the page (or the zoom button); pinch back to the page's size to return and keep flipping
 {
