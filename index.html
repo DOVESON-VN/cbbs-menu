@@ -80,6 +80,13 @@ body{background:#5e0b10 url(bg.webp) center/cover no-repeat;color:var(--ink);fon
   <button id="fs" aria-label="Toàn màn hình"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
+<script>
+// safety net for any browser where the main script fails: after 6s show the pages as a plain scroll list
+setTimeout(function(){if(window.__ok)return;var i=document.getElementById('intro');if(i)i.parentNode.removeChild(i);
+ var b=document.getElementById('book');if(!b)return;var h='';for(var k=1;k<=12;k++){h+='<img src="p'+(k<10?'0':'')+k+'.webp" style="width:100%;display:block;margin:0 0 10px" alt="Menu trang '+k+'">';}
+ b.innerHTML=h;b.style.cssText='width:min(94vw,560px);margin:0 auto;opacity:1;transform:none';var st=document.getElementById('stage');st.style.cssText='position:static;padding:12px 0 80px;overflow:visible';
+ document.body.style.overflow='auto';document.body.style.touchAction='auto';},6000);
+</script>
 <script src="page-flip.browser.js"></script>
 <script>
 {
@@ -209,7 +216,7 @@ const ready=new Promise(r=>{const im=book.querySelector('img');im.complete?r():i
 const tapped=new Promise(r=>setTimeout(r,1500));
 let started=false;const first=e=>{if(started||(e.target&&e.target.id==='mu'))return;started=true;if(!on)play();guide.classList.remove('on');};['pointerdown','touchstart','keydown'].forEach(e=>addEventListener(e,first,{capture:true}));
 Promise.race([Promise.all([ready,tapped]),new Promise(r=>setTimeout(r,4000))]).then(()=>{
-  let ok=false;if(window.St){try{build();ok=true;}catch(e){}}if(!ok){book.style.cssText='display:grid;gap:10px;width:min(92vw,520px);height:100%;overflow:auto';document.body.style.overflow='auto';}
+  let ok=false;if(window.St){try{build();ok=true;}catch(e){}}window.__ok=true;if(!ok){book.style.cssText='display:grid;gap:10px;width:min(92vw,520px);height:100%;overflow:auto';document.body.style.overflow='auto';}
   intro.classList.add('out');mode='menu';cv.classList.remove('top');P.length=0;
   requestAnimationFrame(()=>book.classList.add('in'));
   setTimeout(()=>{intro.remove();guide.classList.add('on');setTimeout(()=>guide.classList.remove('on'),6000);},900);
