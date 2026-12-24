@@ -80,7 +80,7 @@ body{background:#5e0b10 url(bg.webp) center/cover no-repeat;color:var(--ink);fon
   <button id="fs" aria-label="Toàn màn hình"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<script src="page-flip.browser.js"></script>
 <script>
 {
 const N=12,R=1165/820;
@@ -208,8 +208,8 @@ const intro=document.getElementById('intro');
 const ready=new Promise(r=>{const im=book.querySelector('img');im.complete?r():im.addEventListener('load',r,{once:true});});
 const tapped=new Promise(r=>setTimeout(r,1500));
 let started=false;const first=e=>{if(started||(e.target&&e.target.id==='mu'))return;started=true;if(!on)play();guide.classList.remove('on');};['pointerdown','touchstart','keydown'].forEach(e=>addEventListener(e,first,{capture:true}));
-Promise.all([ready,tapped]).then(()=>{
-  if(window.St)build();else{book.style.cssText='display:grid;gap:10px;width:min(92vw,520px);height:100%;overflow:auto';document.body.style.overflow='auto';}
+Promise.race([Promise.all([ready,tapped]),new Promise(r=>setTimeout(r,4000))]).then(()=>{
+  let ok=false;if(window.St){try{build();ok=true;}catch(e){}}if(!ok){book.style.cssText='display:grid;gap:10px;width:min(92vw,520px);height:100%;overflow:auto';document.body.style.overflow='auto';}
   intro.classList.add('out');mode='menu';cv.classList.remove('top');P.length=0;
   requestAnimationFrame(()=>book.classList.add('in'));
   setTimeout(()=>{intro.remove();guide.classList.add('on');setTimeout(()=>guide.classList.remove('on'),6000);},900);
