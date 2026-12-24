@@ -52,7 +52,7 @@ body{background:#5e0b10 url(bg.webp) center/cover no-repeat;color:var(--ink);fon
 #zm{position:absolute;right:66px}
 #zv{position:fixed;inset:0;z-index:30;background:rgba(15,3,4,.96);display:none;overflow:hidden;touch-action:none}
 #zv.on{display:block}
-#zv img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none}
+#zv img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;will-change:transform;user-select:none;-webkit-user-drag:none}
 #zx{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:31;width:44px;height:44px;border-radius:50%;border:1px solid rgba(226,194,122,.6);background:rgba(0,0,0,.5);color:var(--gold);font-size:22px}
 #zt{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(40,8,10,.85);padding:6px 14px;border-radius:16px;color:var(--gold);font-size:13px;z-index:31;pointer-events:none;white-space:nowrap}
 
@@ -63,9 +63,9 @@ body{background:#5e0b10 url(bg.webp) center/cover no-repeat;color:var(--ink);fon
 <div id="stage"><div id="book"></div></div>
 <div id="guide" role="dialog" aria-label="Hướng dẫn"><div class="box">
 <span class="hand">👆</span>
-<p>Vuốt sang trái/phải để lật trang<br>Bấm 🔍 để phóng to trang</p>
+<p>Vuốt sang trái/phải để lật trang<br>Dùng hai ngón tay để phóng to</p>
 </div></div>
-<div id="zv"><img id="zi" alt=""><button id="zx" aria-label="Đóng">✕</button><div id="zt">Kéo hai ngón để phóng to · chạm đúp để zoom</div></div>
+<div id="zv"><img id="zi" alt=""><button id="zx" aria-label="Đóng">✕</button><div id="zt">Chụm hai ngón lại để quay về menu</div></div>
 <div id="bar">
   <button id="mu" aria-label="Bật/tắt nhạc">♪</button>
   <button id="prev" aria-label="Trang trước">‹</button>
@@ -137,29 +137,40 @@ function loop(t){requestAnimationFrame(loop);if(document.hidden)return;
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(loop);
 
 
-// zoom viewer: pinch / double-tap / drag on a high-res copy of the current page
+// zoom: pinch with two fingers right on the page (or the zoom button); pinch back to the page's size to return and keep flipping
 {
-const zv=document.getElementById('zv'),zi=document.getElementById('zi');
-let s=1,x=0,y=0,min=1,pts=new Map(),last=null,lastTap=0;
-function apply(){zi.style.transform=`translate(${x}px,${y}px) scale(${s})`;}
-function clamp(){const W=innerWidth,H=innerHeight,w=zi.naturalWidth*s,h=zi.naturalHeight*s;
-  x=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,x));y=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,y));}
-function fit(){min=Math.min(innerWidth/zi.naturalWidth,innerHeight/zi.naturalHeight);s=min;clamp();apply();}
-function zoomAt(f,cx,cy){const ns=Math.min(Math.max(s*f,min),min*5);x=cx-(cx-x)*ns/s;y=cy-(cy-y)*ns/s;s=ns;clamp();apply();}
-function open(){const i=pf?pf.getCurrentPageIndex():0;zi.onload=()=>{fit();zoomAt(2.2,innerWidth/2,innerHeight*.35);};
-  zi.src='z'+String(i+1).padStart(2,'0')+'.webp';zv.classList.add('on');}
-document.getElementById('zm').onclick=open;
-document.getElementById('zx').onclick=()=>{zv.classList.remove('on');};
-zv.addEventListener('pointerdown',e=>{if(e.target.id==='zx')return;zv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last=null;
-  const now=Date.now();if(pts.size===1&&now-lastTap<300){s>min*1.5?fit():zoomAt(2.5,e.clientX,e.clientY);}lastTap=now;});
-zv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
-  if(pts.size===1){x+=e.clientX-p.x;y+=e.clientY-p.y;clamp();apply();}
-  else{const a=[...pts.values()],o=a.find(q=>q!==p);const d=Math.hypot(e.clientX-o.x,e.clientY-o.y);
-    if(last)zoomAt(d/last,(e.clientX+o.x)/2,(e.clientY+o.y)/2);last=d;}
-  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});});
-['pointerup','pointercancel'].forEach(t=>zv.addEventListener(t,e=>{pts.delete(e.pointerId);last=null;}));
-zv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY);},{passive:false});
-addEventListener('keydown',e=>{if(e.key==='Escape')zv.classList.remove('on');});
+const zv=document.getElementById('zv'),zi=document.getElementById('zi'),IW=1640,IH=Math.round(1640*R);
+zi.style.width=IW+'px';zi.style.height=IH+'px';
+let s=1,x=0,y=0,s0=1,fitS=1,open=false,g=null,pan=null,lastTap=0;
+function apply(){zi.style.transform=`translate(${x}px,${y}px) scale(${s})`;const k=Math.min(1,Math.max(0,(s-s0)/(fitS*1.4-s0||1)));zv.style.background=`rgba(15,3,4,${(.96*k).toFixed(3)})`;zt.style.opacity=k;zx.style.opacity=k;}
+const zt=document.getElementById('zt'),zx=document.getElementById('zx');
+function clamp(){const W=innerWidth,H=innerHeight,w=IW*s,h=IH*s;
+  x=w<=W?Math.min(Math.max(x,0),W-w):Math.min(0,Math.max(W-w,x));y=h<=H?Math.min(Math.max(y,0),H-h):Math.min(0,Math.max(H-h,y));}
+function pageRect(){const i=pf?pf.getCurrentPageIndex():0;const im=book.querySelectorAll('img')[i];return im?im.getBoundingClientRect():book.getBoundingClientRect();}
+function show(){const i=pf?pf.getCurrentPageIndex():0;const r=pageRect();
+  s0=r.width/IW;fitS=Math.min(innerWidth/IW,innerHeight/IH);s=s0;x=r.left;y=r.top;
+  zi.src='p'+String(i+1).padStart(2,'0')+'.webp';const hi=new Image();hi.onload=()=>{if(open)zi.src=hi.src;};hi.src='z'+String(i+1).padStart(2,'0')+'.webp';
+  zv.classList.add('on');open=true;apply();}
+function hide(){zv.classList.remove('on');open=false;g=null;pan=null;}
+function zoomAt(ns,cx,cy){ns=Math.min(Math.max(ns,s0*.9),fitS*5);x=cx-(cx-x)*ns/s;y=cy-(cy-y)*ns/s;s=ns;clamp();apply();}
+const mid=t=>({x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2,d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)});
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length===2){e.preventDefault();e.stopPropagation();if(!open)show();const m=mid(e.touches);g={d:m.d,s};pan=null;}
+  else if(open&&e.touches.length===1){const t=e.touches[0];pan={x:t.clientX,y:t.clientY};
+    const n=Date.now();if(n-lastTap<300){s>fitS*1.3?zoomAt(fitS,t.clientX,t.clientY):zoomAt(fitS*2.5,t.clientX,t.clientY);}lastTap=n;}
+},{capture:true,passive:false});
+document.addEventListener('touchmove',e=>{if(!open)return;e.preventDefault();e.stopPropagation();
+  if(e.touches.length===2&&g){const m=mid(e.touches);zoomAt(g.s*m.d/g.d,m.x,m.y);}
+  else if(e.touches.length===1&&pan){const t=e.touches[0];x+=t.clientX-pan.x;y+=t.clientY-pan.y;pan={x:t.clientX,y:t.clientY};clamp();apply();}
+},{capture:true,passive:false});
+document.addEventListener('touchend',e=>{if(!open)return;e.stopPropagation();
+  if(e.touches.length<2)g=null;if(e.touches.length===0){pan=null;if(s<=s0*1.12)hide();}
+  else if(e.touches.length===1){const t=e.touches[0];pan={x:t.clientX,y:t.clientY};}
+},{capture:true});
+document.getElementById('zm').onclick=()=>{show();zoomAt(fitS*2.2,innerWidth/2,innerHeight*.35);};
+document.getElementById('zx').onclick=hide;
+zv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(s*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY);if(s<=s0*1.05)hide();},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
 }
 // intro: logo 1.1s -> red panel slides up -> cover rises in 1s
 const intro=document.getElementById('intro');
