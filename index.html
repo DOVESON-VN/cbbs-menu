@@ -50,6 +50,11 @@ body{background:#5e0b10 url(bg.webp) center/cover no-repeat;color:var(--ink);fon
 #guide button{margin-top:14px;padding:11px 26px;border-radius:24px;border:0;background:var(--foil);color:#3a1a05;font-weight:700;font-size:15px}
 
 
+.bk{position:fixed;z-index:3;pointer-events:none;background:#f6efe4 center/100% 100% no-repeat}
+.bk.sw{transform-origin:0 50%;animation:swing .7s cubic-bezier(.3,.7,.25,1) forwards;box-shadow:-18px 0 30px rgba(0,0,0,.35)}
+.bk.sw::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.35),rgba(0,0,0,0) 40%);animation:shade .7s ease forwards}
+@keyframes swing{from{transform:perspective(1800px) rotateY(-92deg)}to{transform:perspective(1800px) rotateY(0)}}
+@keyframes shade{to{opacity:0}}
 #zv{position:fixed;inset:0;z-index:30;background:rgba(15,3,4,.96);display:none;overflow:hidden;touch-action:none}
 #zv.on{display:block}
 #zv img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;will-change:transform;user-select:none;-webkit-user-drag:none}
@@ -99,14 +104,14 @@ let pf;
 function build(){
   const s=fit();
   pf=new St.PageFlip(book,{width:s.w,height:s.h,size:'fixed',showCover:true,usePortrait:true,
-    maxShadowOpacity:.45,drawShadow:true,flippingTime:650,mobileScrollSupport:false,swipeDistance:20,showPageCorners:false});
+    maxShadowOpacity:.45,drawShadow:true,flippingTime:650,mobileScrollSupport:false,swipeDistance:20,showPageCorners:false,disableFlipByClick:true});
   pf.loadFromHTML(book.querySelectorAll('.page'));
   const upd=()=>{const i=pf.getCurrentPageIndex();num.textContent=(i+1)+' / '+N;prev.disabled=i===0;next.disabled=i>=N-1;
     book.querySelectorAll('img').forEach((im,k)=>{if(k<=i+4)im.loading='eager'});};
   pf.on('flip',upd);pf.on('changeState',e=>{busy=e.data!=='read';});pf.on('changeOrientation',upd);upd();
 }
-prev.onclick=()=>pf&&pf.flipPrev();next.onclick=()=>pf&&pf.flipNext();
-addEventListener('keydown',e=>{if(!pf)return;if(e.key==='ArrowLeft')pf.flipPrev();if(e.key==='ArrowRight')pf.flipNext();});
+prev.onclick=()=>back();next.onclick=()=>pf&&pf.flipNext();
+addEventListener('keydown',e=>{if(!pf)return;if(e.key==='ArrowLeft')back();if(e.key==='ArrowRight')pf.flipNext();});
 document.getElementById('fs').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen();}catch(e){}};
 
 
@@ -137,6 +142,23 @@ function loop(t){requestAnimationFrame(loop);if(document.hidden)return;
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(loop);
 
 
+
+// flip back with a visible page swing (portrait: the library's own back-flip happens off-screen)
+let backBusy=false;
+function back(){if(!pf||backBusy)return;const i=pf.getCurrentPageIndex();if(i<=0)return;
+  if(pf.getOrientation()!=='portrait'){pf.flipPrev();return;}
+  backBusy=true;const imgs=book.querySelectorAll('img');const r=imgs[i].getBoundingClientRect();
+  const mk=(src,cls)=>{const d=document.createElement('div');d.className='bk '+cls;Object.assign(d.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',backgroundImage:`url(${src})`});document.body.appendChild(d);return d;};
+  const under=mk(imgs[i].currentSrc||imgs[i].src,'');const sw=mk(imgs[i-1].currentSrc||imgs[i-1].src,'sw');
+  pf.turnToPage(i-1);num.textContent=i+' / '+N;prev.disabled=i-1===0;next.disabled=false;
+  setTimeout(()=>{under.remove();sw.remove();backBusy=false;},720);}
+// swipe right = go back (handled here so the animation is visible)
+{let sx=0,sy=0,act=false,rt=false;
+ stage.addEventListener('touchstart',e=>{if(e.touches.length!==1){act=false;return;}sx=e.touches[0].clientX;sy=e.touches[0].clientY;act=true;rt=false;},{capture:true,passive:true});
+ stage.addEventListener('touchmove',e=>{if(!act||e.touches.length!==1)return;const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
+   if(!rt&&dx>14&&Math.abs(dx)>Math.abs(dy)&&pf&&pf.getOrientation()==='portrait'){rt=true;try{const t=new Touch({identifier:e.touches[0].identifier,target:e.target,clientX:sx,clientY:sy});const ev=new TouchEvent('touchend',{touches:[],changedTouches:[t],bubbles:true,cancelable:true});ev.__cbbs=1;e.target.dispatchEvent(ev);}catch(_){}}if(rt){e.stopPropagation();}},{capture:true,passive:true});
+ stage.addEventListener('touchend',e=>{if(e.__cbbs||!act)return;act=false;if(rt){e.stopPropagation();const dx=e.changedTouches[0].clientX-sx;if(dx>40)back();rt=false;}},{capture:true});
+}
 // zoom: pinch with two fingers right on the page (or the zoom button); pinch back to the page's size to return and keep flipping
 {
 const zv=document.getElementById('zv'),zi=document.getElementById('zi'),IW=1640,IH=Math.round(1640*R);
